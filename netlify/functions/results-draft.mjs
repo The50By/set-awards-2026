@@ -1,5 +1,35 @@
-const sampleKeys = [];
+import { getStore } from "@netlify/blobs";
+
+const DEADLINE_UTC = Date.UTC(2026, 11, 25, 10, 0, 0);
+const json = (o, status = 200) =>
+  new Response(JSON.stringify(o), {
+    status,
+    headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+
+export default async (req) => {
+  if (req.method !== "POST") return json({ error: "method" }, 405);
+
+  let b;
+  try {
+    b = await req.json();
+  } catch {
+    return json({ error: "bad" }, 400);
+  }
+
+  const body = b && typeof b === "object" ? b : {};
+  const L = process.env.ADMIN_LOGIN;
+  const P = process.env.ADMIN_PASSWORD;
+  if (!L || !P || body.login !== L || body.password !== P) {
+    return json({ error: "auth" }, 401);
+  }
+
+  const store = getStore("votes");
+  const counts = {};
+  const sampleKeys = [];
+  let totalVotes = 0;
   let rawTotal = 0;
+
   for await (const page of store.list({ paginate: true })) {
     for (const { key } of page.blobs) {
       rawTotal += 1;
@@ -13,4 +43,13 @@ const sampleKeys = [];
     }
   }
 
-  return json({ preview: true, closed: Date.now() >= DEADLINE_UTC, deadlineUtc: DEADLINE_UTC, totalVotes, rawTotal, sampleKeys, counts });
+  return json({
+    preview: true,
+    closed: Date.now() >= DEADLINE_UTC,
+    deadlineUtc: DEADLINE_UTC,
+    totalVotes,
+    rawTotal,
+    sampleKeys,
+    counts,
+  });
+};
