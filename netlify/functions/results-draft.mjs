@@ -26,20 +26,33 @@ export default async (req) => {
 
   const store = getStore("votes");
   const counts = {};
-  const sampleKeys = [];
   let totalVotes = 0;
-  let rawTotal = 0;
+  let dKeys = 0;
+  let vKeys = 0;
+  let missingCand = 0;
 
   for await (const page of store.list({ paginate: true })) {
     for (const { key } of page.blobs) {
-      rawTotal += 1;
-      if (sampleKeys.length < 10) sampleKeys.push(key);
       const parts = key.split("/");
-      if (parts.length !== 4 || parts[0] !== "v") continue;
-      const [, nom, cand] = parts;
-      if (!/^[a-z0-9-]{1,40}$/.test(nom) || !/^\d{1,2}$/.test(cand)) continue;
-      (counts[nom] = counts[nom] || {})[cand] = (counts[nom][cand] || 0) + 1;
-      totalVotes += 1;
+      if (parts[0] === "v" && parts.length === 4) {
+        vKeys += 1;
+        const [, nom, cand] = parts;
+        if (/^[a-z0-9-]{1,40}$/.test(nom) && /^\d{1,2}$/.test(cand)) {
+          (counts[nom] = counts[nom] || {})[cand] = (counts[nom][cand] || 0) + 1;
+          totalVotes += 1;
+        }
+      } else if (parts[0] === "d" && parts.length === 3) {
+        dKeys += 1;
+        const [, nom] = parts;
+        const val = await store.get(key);
+        const cand = val === null ? "" : String(val).trim();
+        if (/^\d{1,2}$/.test(cand)) {
+          (counts[nom] = counts[nom] || {})[cand] = (counts[nom][cand] || 0) + 1;
+          totalVotes += 1;
+        } else {
+          missingCand += 1;
+        }
+      }
     }
   }
 
@@ -48,8 +61,9 @@ export default async (req) => {
     closed: Date.now() >= DEADLINE_UTC,
     deadlineUtc: DEADLINE_UTC,
     totalVotes,
-    rawTotal,
-    sampleKeys,
+    dKeys,
+    vKeys,
+    missingCand,
     counts,
   });
 };
